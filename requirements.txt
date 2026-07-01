@@ -1,0 +1,4 @@
+requests>=2.32
+rapidfuzz>=3.9
+beautifulsoup4>=4.12
+lxml>=5.0
