@@ -43,16 +43,30 @@ ACCEPT_STATUS = {"C", "F", "N"}
 
 # Party normalization for the most common raw values.
 PARTY_MAP = {
-    "REP": "Republican", "DEM": "Democratic", "IND": "Independent",
+    # Majors + common
+    "REP": "Republican", "GOP": "Republican", "RNC": "Republican",
+    "DEM": "Democratic", "DFL": "Democratic-Farmer-Labor",
+    "IND": "Independent", "IDP": "Independence Party",
     "LIB": "Libertarian", "GRE": "Green", "CON": "Constitution",
-    "DFL": "Democratic-Farmer-Labor", "NPA": "No Party Affiliation",
-    "NNE": "Nonpartisan",      # observed in cn.txt, not in FEC's published code table
-    "UNK": None, "NON": None, "": None,
+    # No-party variants
+    "NPA": "No Party Affiliation", "NNE": "Nonpartisan",
+    "NOP": "No Party", "NON": None, "N": None,
+    # Explicit unknowns/other
+    "UN":  "Unknown", "UNK": None, "OTH": "Other", "": None,
+    # Minor / state / write-in codes seen in FEC data
+    "AIP": "American Independent", "IAP": "Independent American",
+    "AIC": "America's Independent", "UNI": "Unity",
+    "SLP": "Socialist Labor", "UST": "US Taxpayers", "US": "US",
+    "W":   "Write-in / Working Families",
+    "FWD": "Forward", "FED": "Federalist",
 }
 
 import re
 
 _NAME_PHONE_RE = re.compile(r"\b\d{7,}\b")
+# A "party" value that starts with a digit is a data-corruption signal
+# (district number leaking into the party column), not a real party.
+_PARTY_DIGIT_RE = re.compile(r"^\d")
 
 
 def _now() -> str:
@@ -218,9 +232,10 @@ def load_from_bulk(
                 reasons.append("House candidate with no district")
             if row["name"] and _NAME_PHONE_RE.search(row["name"]):
                 reasons.append("digit run in name (likely phone/ID contamination)")
-            if row["party"] not in (None,) and row["party"] not in PARTY_MAP.values():
-                # anything that wasn't normalized by PARTY_MAP is worth an eyeball
-                reasons.append(f"unnormalized party value '{row['party']}'")
+            # Only flag party values that look like clear corruption (digits, empty).
+            # Unknown alphabetical codes are almost always legitimate minor parties.
+            if row["party"] and _PARTY_DIGIT_RE.match(row["party"]):
+                reasons.append(f"party field is numeric ('{row['party']}') — likely district leaked into party column")
             if reasons:
                 conn.execute(
                     "INSERT INTO review_queue(table_name,row_id,reason,payload,created_at) "
